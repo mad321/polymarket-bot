@@ -351,9 +351,9 @@ def restore(ledger, saved):
     ledger["restored_id"] = RESTORE_ID
 
 
-RESTORED = ("♻️ استرجعت نتائج التداول على الورق التي ضاعت عند إعادة التشغيل (من نسخة 23 أكتوبر 20:45): "
-            "{strict} صفقة للميزان الصارم، {hybrid} مباراة للوقف المختلط، و{review} تنبيه في مراجعة الوقف. "
-            "أرسل /paper لرؤيتها.")
+RESTORED = ("♻️ استرجعت نتائج التداول على الورق التي ضاعت عند إعادة التشغيل (نسخة {copy}): "
+            "{strict} صفقة للميزان الصارم، {hybrid} مباراة للوقف المختلط، {goals} هدفاً مقاساً، "
+            "و{review} تنبيهاً في مراجعة الوقف. أرسل /paper لرؤيتها.")
 
 CALIBRATION_CLEARED = ("🧹 مُسح قياس دقة نموذج البيتكوين: كان على {n} سوق، النموذج {model:.4f} والسوق {market:.4f} "
                        "(الأقل أدق). الأرقام محفوظة في LESSONS.md، والقياس يبدأ من الصفر.")
@@ -744,6 +744,7 @@ def run_forever():
                         alerts.send_alert(RESTORED.format(
                             strict=len(ledger.get("strict_test", {}).get("closed", [])),
                             hybrid=len(ledger.get("match_test", {}).get("closed", [])),
+                            goals=len(ledger.get("latency", [])), copy=RESTORE_ID[:10],
                             review=len(ledger["level_alerts"]["open"]) + len(ledger["level_alerts"]["closed"])))
                 if ledger.get("calibration_reset") != CALIBRATION_RESET_ID:
                     cal = ledger["calibration"]
