@@ -60,7 +60,7 @@ trading results. Add to it when you learn something (see "Lessons" below).
 | Ledger loop (every minute), Bitcoin paper model | `paper_trading.py`, ledger stored by `paper_store.py` as a file pinned in Telegram |
 | Football hybrid stop-loss: shadow test + alerts on real positions | `match_strategy.py` |
 | Strategy 3.0 "الميزان الصارم" paper test (unchanged, all qualifying games) | `strict_strategy.py` |
-| Strategy 3.1 (live since 2026-10-24): one pick a day (lowest in-range price; no pick rule beat zero in `research/pre_match_model`), $5 (`SIGNAL_USD`), hold to the end; buy signal + morning list (`BUY_SIGNALS=0` off); no ±20% advice on real positions | `strict_strategy.morning` / `apply` (`pick`), `match_strategy.position_alerts` |
+| Strategy 3.1 (live since 2026-10-24): one pick a day (lowest in-range price; no pick rule beat zero in `research/pre_match_model`), $5 (`SIGNAL_USD`), hold to the end; buy signal + morning list (`BUY_SIGNALS=0` off); ±20% alerts with a sell button on real positions again since 2026-12-09 (the owner decides) | `strict_strategy.morning` / `apply` (`pick`), `match_strategy.position_alerts` |
 | 70-match paper trial (since 2026-10-24): no real buying or selling until it ends; hold / maker / ±20% / bookmaker-edge compared on the same matches; buy signals off meanwhile | `trial.py` (`TRIAL=0` off) |
 | Bookmaker odds (The Odds API, Pinnacle) for the trial's edge | `odds.py` (`ODDS_API_KEY`) |
 | Pre-match prediction research (no edge over the price) | `research/pre_match_model/` |

@@ -316,18 +316,34 @@ class PositionAlertTests(unittest.TestCase):
         self.assertEqual([(p["id"], p["_side"], p["_game"]["slug"]) for p in found],
                          [("yH", "home", "epl-che-bou-2026-10-10")])
 
-    def test_since_3_1_no_advice_without_the_automatic_stop(self):
+    def test_alert_at_minus_and_plus_20_percent_once_each(self):
         msgs = self.run_tick(my_pos(), 10, 0.55, 0.57, score="0-0", elapsed="10", period="1H")
         self.assertEqual(len(msgs), 1)
-        self.assertIn("الاستراتيجية 3.1: نحتفظ بالصفقة حتى نهاية المباراة", msgs[0])
-        self.assertEqual(self.run_tick(my_pos(), 30, 0.41, 0.43, score="0-1", elapsed="30", period="1H"), [])  # -20%
-        self.assertEqual(self.run_tick(my_pos(), 50, 0.75, 0.77, score="1-1", elapsed="50", period="2H"), [])  # +20%
-        self.assertEqual(ms.STATE["alerts_sent"], 0)
+        self.assertIn("رجعت تنبيهات صفقاتك عند +20% و−20%", msgs[0])
+        msgs = self.run_tick(my_pos(), 30, 0.41, 0.43, score="0-1", elapsed="30", period="1H")  # 42 <= 57 × 0.8
+        self.assertEqual(len(msgs), 1)
+        text = msgs[0]
+        self.assertIn("🔴 سعر Chelsea FC نزل 20% عن سعر شرائك", text)
+        self.assertIn("Chelsea FC vs. AFC Bournemouth: 0-1 (الدقيقة 30)", text)
+        self.assertIn("سعر شرائك 57¢، والسعر الآن 42.0¢", text)
+        self.assertIn("بيع 30 سهم الآن", text)
+        self.assertIn("القرار لك", text)
+        self.assertEqual(self.run_tick(my_pos(), 31, 0.40, 0.42, score="0-1", elapsed="31", period="1H"), [])  # once
+        msgs = self.run_tick(my_pos(), 50, 0.75, 0.77, score="1-1", elapsed="50", period="2H")  # 76 >= 57 × 1.2
+        self.assertIn("🟢 سعر Chelsea FC ارتفع 20% فوق سعر شرائك", msgs[0])
+        self.assertEqual(ms.STATE["alerts_sent"], 2)
+
+    def test_bot_wallet_alert_comes_with_the_sell_button(self):
+        self.run_tick(my_pos(), 10, 0.55, 0.57, score="0-0", elapsed="10", period="1H")
+        msgs = self.run_tick(my_pos(wallet=BOT), 30, 0.41, 0.43, score="0-1", elapsed="30", period="1H")
+        text, markup = msgs[0]
+        self.assertIn("محفظة البوت", text)
+        self.assertEqual(markup["inline_keyboard"][0][0]["text"], "🔴 بيع الآن")
 
     def test_old_ledger_gets_the_new_intro_once(self):
-        ms.section(self.ledger)["alerts_intro_v3"] = "2026-10-20T00:00:00+00:00"  # sent under 3.0
+        ms.section(self.ledger)["alerts_intro_v31"] = "2026-10-24T00:00:00+00:00"  # sent under 3.1
         msgs = self.run_tick(my_pos(), 10, 0.55, 0.57, score="0-0", elapsed="10", period="1H")
-        self.assertIn("الاستراتيجية 3.1", msgs[0])
+        self.assertIn("رجعت تنبيهات صفقاتك", msgs[0])
         self.assertEqual(self.run_tick(my_pos(), 11, 0.55, 0.57, score="0-0", elapsed="11", period="1H"), [])
 
     def test_monitor_skips_generic_levels_for_covered_positions(self):

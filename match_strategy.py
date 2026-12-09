@@ -542,10 +542,9 @@ def apply(ledger, data, now, tz):
 # ─── ALERTS ON YOUR POSITIONS ────────────────────────────────────────────────
 
 ALERTS_INTRO = (
-    "⭐ الاستراتيجية 3.1: نحتفظ بالصفقة حتى نهاية المباراة.\n"
-    "توقفت تنبيهات +20% و−20% على صفقاتك: سجلك يقول إن البيع المبكر عند الربح والبيع عند الهبوط "
-    "كلّفاك أكثر من الاحتفاظ. حجم الصفقة الصغير ($5) هو وقف الخسارة.\n"
-    "إن كان البيع التلقائي عند −20% مفعلاً (AUTO_STOP=1) فسيستمر ويُبلغك، وننصح بإطفائه: AUTO_STOP=0 في Render."
+    "🔔 رجعت تنبيهات صفقاتك عند +20% و−20% من سعر شرائك، ومعها زر البيع.\n"
+    "تشمل صفقات \"هل سيفوز الفريق؟ نعم\" في الدوريات المتابعة، أثناء المباراة، وكل تنبيه مرة واحدة لكل صفقة.\n"
+    "البوت لا يبيع بنفسه: أنت تقرر وتضغط، إلا إن فعّلت البيع التلقائي عند −20% (AUTO_STOP=1 في Render)."
 )
 
 
@@ -564,8 +563,8 @@ def position_alerts(ledger, data, now):
     """Alerts on your covered positions, each rule once per position."""
     sec = section(ledger)
     messages = []
-    if not sec.get("alerts_intro_v31"):
-        sec["alerts_intro_v31"] = _iso(now)
+    if not sec.get("alerts_intro_v32"):
+        sec["alerts_intro_v32"] = _iso(now)
         messages.append(ALERTS_INTRO)
     sent = sec.setdefault("alerted", {})
     for key, at in list(sent.items()):
@@ -578,11 +577,12 @@ def position_alerts(ledger, data, now):
             continue
         book = data["books"].get(token) or {}
         rule = alert_rule(float(pos.get("buy_price") or 0) / 100, game, mid_price(book))
-        # Strategy 3.1 (2026-10-24) holds to the end: no +20% / -20% advice. Only a
-        # stop the bot is selling by itself (AUTO_STOP=1) is announced.
-        if rule != "stop" or not auto_stop.applies(pos):
+        # The owner decides (2026-12-09): an alert with the sell button at +20% and
+        # at -20%. The bot sells by itself only at -20%, and only with AUTO_STOP=1.
+        if rule is None:
             continue
-        auto_stop.request(pos, mid_price(book))  # retried until sold
+        if rule == "stop" and auto_stop.applies(pos):
+            auto_stop.request(pos, mid_price(book))  # retried until sold
         key = f"{pos.get('wallet', '')}:{token}:{rule}"
         if key in sent:
             continue
@@ -602,8 +602,8 @@ def position_alert(pos, game, rule, book):
     m, score = minute(game), game["score"] or "0-0"
     mid = mid_price(book)
     headers = {
-        "stop": f"🔴 الميزان الصارم: سعر {team} نزل 20% عن سعر شرائك",
-        "target": f"🟢 الميزان الصارم: سعر {team} وصل +20% فوق سعر شرائك",
+        "stop": f"🔴 سعر {team} نزل 20% عن سعر شرائك",
+        "target": f"🟢 سعر {team} ارتفع 20% فوق سعر شرائك",
     }
     lines = [headers[rule], f"{game['title']}: {score} (الدقيقة {m})",
              f"سعر شرائك {buy:g}¢" + (f"، والسعر الآن {mid * 100:.1f}¢" if mid is not None else "")]
@@ -619,14 +619,11 @@ def position_alert(pos, game, rule, book):
         lines.append("لا يوجد مشترون الآن: حاول بعد قليل.")
     in_bot_wallet = bool(trading.trading_wallet()) and (pos.get("wallet") or "").lower() == trading.trading_wallet()
     lines.append(f"المحفظة: {'محفظة البوت' if in_bot_wallet else 'المحفظة الرئيسية'}")
-    if rule == "target":
-        lines.append("إن كان أمر البيع المحدد عند +20% قائماً فقد يكون نُفّذ: تأكد في بولي ماركت. "
-                     "تذكير: بولي ماركت يمسح الأوامر عند بداية المباراة، فالأمر الموضوع قبلها لم يعد قائماً.")
     auto = rule == "stop" and auto_stop.applies(pos)
     if auto:
         lines.append("🤖 البوت يبيع كل الأسهم الآن تلقائياً (AUTO_STOP)، وستصلك النتيجة.")
     else:
-        lines.append("القاعدة تقول: بِع. القرار لك، فالاستراتيجية ما زالت قيد الاختبار.")
+        lines.append("القرار لك. للتذكير: في اختباراتنا كان الاحتفاظ حتى النهاية أفضل من البيع عند ±20%.")
     if not in_bot_wallet and pos.get("url"):
         lines.append(pos["url"])
     text = "\n".join(lines)
