@@ -389,7 +389,8 @@ def dashboard(sec):
                        + [(t, False) for t in sorted(closed, key=lambda t: t.get("closed_at", ""), reverse=True)]):
         ex = t.get("exit") or {}
         exit_text = ("🎯 هدف" if ex.get("rule") == "target" else
-                     f"🛑 وقف · د{ex.get('minute')} · {str(ex.get('score') or '').split('|')[0]}" if ex.get("rule") == "stop"
+                     ("🛑 وقف" + (f" · د{ex['minute']}" if ex.get("minute") is not None else "")
+                      + (f" · {str(ex['score']).split('|')[0]}" if ex.get("score") else "")) if ex.get("rule") == "stop"
                      else "—" if is_open else "حتى النهاية")
         payout = t.get("payout")
         rows.append({"title": t["title"], "team": t["team"], "entry": t["entry_price"] * 100, "exit": exit_text,

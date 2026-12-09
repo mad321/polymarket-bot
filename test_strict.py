@@ -257,7 +257,8 @@ class StrictTests(unittest.TestCase):
 class DashboardTests(unittest.TestCase):
     def ledger(self):
         import json
-        with open(pt.RESTORE_FILE, encoding="utf-8") as f:
+        path = os.path.join(os.path.dirname(pt.RESTORE_FILE), "paper_trades_2026-10-23.json")  # the four Oct trades
+        with open(path, encoding="utf-8") as f:
             saved = json.load(f)
         ledger = pt.new_ledger(KICKOFF)
         ledger["strict_test"] = saved["strict_test"]

@@ -116,15 +116,16 @@ _last_bitcoin_scan = None
 # file) and its paper trades cleared once; change the id to wipe again.
 RESET_ID = "2026-10-18 strategy 3.0"
 
-# On 2026-10-23 a restart did not find the pinned ledger and started an empty
-# one. RESTORE_FILE is the public copy of /api/paper taken 8 minutes before;
-# it is merged once into whatever ledger is loaded (restored_id marks it).
-RESTORE_ID = "2026-10-23"
+# A restart that does not find the pinned ledger starts an empty one. The
+# results are then merged back once from a public copy of /api/paper
+# (restored_id marks it): on 2026-10-23 from a copy taken 8 minutes before,
+# on 2026-12-09 from a copy of the Dec 1-9 ledger taken an hour before.
+RESTORE_ID = "2026-12-09"
 # The owner cleared the model-vs-market accuracy on 2026-10-23 (it stood at
 # 128 markets: model 0.0558, market 0.0537, kept in LESSONS.md). Cleared once.
 CALIBRATION_RESET_ID = "2026-10-23"
 
-RESTORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "restore", "paper_trades_2026-10-23.json")
+RESTORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "restore", "paper_trades_2026-12-09.json")
 
 
 def ledger_available():
@@ -343,6 +344,10 @@ def restore(ledger, saved):
                 sec[key] = value + (sec.get(key) or 0)
             elif key not in sec or sec[key] is None:
                 sec[key] = value
+    seen = {(g.get("game"), g.get("at")) for g in ledger.get("latency", [])}
+    old = [g for g in saved.get("latency", []) if (g.get("game"), g.get("at")) not in seen]
+    if old:
+        ledger["latency"] = (old + ledger.get("latency", []))[-live_feed.MAX_RECORDS:]
     ledger["restored_id"] = RESTORE_ID
 
 
@@ -354,9 +359,8 @@ CALIBRATION_CLEARED = ("🧹 مُسح قياس دقة نموذج البيتكو�
                        "(الأقل أدق). الأرقام محفوظة في LESSONS.md، والقياس يبدأ من الصفر.")
 
 MISSING = ("⚠️ لم أجد ملف سجل التداول على الورق المثبّت ({why}).\n"
-           "أعمل الآن على سجل جديد لم أثبّته، حتى لا يختفي القديم تحته. التنبيهات والبيع التلقائي تعمل كالعادة.\n"
-           "لاسترجاع السجل القديم: ثبّت ملف \"📒 سجل التداول على الورق\" القديم، ثم أعد تشغيل البوت من Render.\n"
-           "ولبدء سجل جديد فعلاً: ثبّت الملف الجديد بنفسك.")
+           "بدأت سجلاً جديداً وثبّته. الملف القديم لم يُحذف من المحادثة: أرسله لـ Claude ليدمج نتائجه.\n"
+           "التنبيهات والبيع التلقائي تعمل كالعادة.")
 
 
 def _week(now):
