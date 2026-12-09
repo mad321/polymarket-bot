@@ -120,7 +120,7 @@ RESET_ID = "2026-10-18 strategy 3.0"
 # results are then merged back once from a public copy of /api/paper
 # (restored_id marks it): on 2026-10-23 from a copy taken 8 minutes before,
 # on 2026-12-09 from a copy of the Dec 1-9 ledger taken an hour before.
-RESTORE_ID = "2026-12-09"
+RESTORE_ID = "2026-12-09b"  # "b": the first try marked the new ledger restored without merging
 # The owner cleared the model-vs-market accuracy on 2026-10-23 (it stood at
 # 128 markets: model 0.0558, market 0.0537, kept in LESSONS.md). Cleared once.
 CALIBRATION_RESET_ID = "2026-10-23"
@@ -725,6 +725,8 @@ def run_forever():
                     missing = getattr(store, "missing", None)
                     alerts.send_alert(MISSING.format(why=missing) if missing
                                       else INTRO.format(stake=STAKE, edge=MIN_EDGE * 100))
+                    if missing:  # a ledger was lost: the saved copy below is what is left of it
+                        ledger.pop("restored_id", None)
                 elif ledger.get("reset_id") != RESET_ID:
                     now = datetime.now(timezone.utc)
                     name = f"paper_trades_before_{now:%Y%m%d}.json"

@@ -161,7 +161,27 @@ class MissingLedgerTests(unittest.TestCase):
             with self.assertRaises(Stop):
                 pt.run_forever()
         self.assertIn("⚠️ لم أجد ملف سجل التداول", send.call_args_list[0].args[0])
-        self.assertEqual(len(send.call_args_list), 1)  # a new ledger is not restored into
+        # Dec 9: the new ledger is what is left after a loss, so the saved copy is merged into it
+        self.assertIn("♻️ استرجعت نتائج التداول على الورق", send.call_args_list[1].args[0])
+        saved_ledger = store.save.call_args.args[0]
+        self.assertEqual(len(saved_ledger["strict_test"]["closed"]), 10)
+        self.assertEqual(saved_ledger["restored_id"], pt.RESTORE_ID)
+
+    def test_a_first_start_restores_nothing(self):
+        store = mock.Mock(describe=lambda: "mock", missing=None)
+        store.load.return_value = None
+        pt._ledger = None
+        self.addCleanup(setattr, pt, "_ledger", None)
+        import stop_review
+        self.addCleanup(setattr, stop_review, "ACTIVE", False)
+        with mock.patch("paper_trading.paper_store.default_store", return_value=store), \
+                mock.patch("paper_trading.time.sleep", side_effect=Stop), \
+                mock.patch("paper_trading.scan_once", return_value=([], False, None)), \
+                mock.patch("paper_trading.alerts.send_alert") as send:
+            with self.assertRaises(Stop):
+                pt.run_forever()
+        self.assertEqual(len(send.call_args_list), 1)
+        self.assertNotIn("strict_test", store.save.call_args.args[0])
 
     def test_a_found_ledger_is_read_and_kept_pinned(self):
         doc = {"message_id": 7, "from": {"is_bot": True}, "document": {"file_name": paper_store.FILE_NAME, "file_id": "f"}}
