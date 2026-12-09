@@ -18,7 +18,7 @@ os.environ["TRIAL"] = "0"  # the 70-match trial has its own tests (test_trial.py
 import paper_store
 import paper_trading as pt
 
-NOW = datetime(2026, 10, 23, 21, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 9, 16, 0, tzinfo=timezone.utc)
 
 
 def saved():
@@ -39,34 +39,39 @@ class RestoreTests(unittest.TestCase):
         return ledger
 
     def test_the_saved_copy_has_the_lost_results(self):
-        s = saved()
-        self.assertEqual(len(s["strict_test"]["closed"]), 4)
-        self.assertEqual(s["calibration"]["n"], 128)
+        s = saved()  # the Dec 1-9 ledger
+        self.assertEqual(len(s["strict_test"]["closed"]), 10)
+        self.assertEqual(len(s["match_test"]["closed"]), 23)
+        self.assertEqual(len(s["latency"]), 247)
+        self.assertEqual(s["calibration"]["n"], 57)
 
     def test_merge_brings_back_trades_tests_review_and_accuracy(self):
         ledger = self.empty()
         pt.restore(ledger, saved())
         s = saved()
-        self.assertEqual(len(ledger["strict_test"]["closed"]), 4)
+        self.assertEqual(len(ledger["strict_test"]["closed"]), 10)
         self.assertEqual(ledger["strict_test"]["skipped"], s["strict_test"]["skipped"])
         self.assertEqual(len(ledger["match_test"]["closed"]), len(s["match_test"]["closed"]))
         self.assertEqual(len(ledger["match_test"]["open"]), len(s["match_test"]["open"]))
         self.assertEqual(ledger["match_test"]["alerted"], {"k": "t"})  # kept
-        self.assertEqual(ledger["calibration"]["n"], 128)
+        self.assertEqual(ledger["calibration"]["n"], 57)
+        self.assertEqual(len(ledger["latency"]), 247)
         self.assertEqual(ledger["started_at"], s["started_at"])
         self.assertTrue(all(e["key"] for e in ledger["level_alerts"]["open"] + ledger["level_alerts"]["closed"]))
         self.assertEqual(ledger["restored_id"], pt.RESTORE_ID)
         import stop_review
         stop_review.merge(ledger)  # entries need a key
         import strict_strategy
-        self.assertIn("الربح 2 من 4", "\n".join(strict_strategy.summary_lines(ledger)))
+        self.assertIn("الربح 6 من 10", "\n".join(strict_strategy.summary_lines(ledger)))
 
     def test_trades_already_in_the_ledger_are_not_doubled(self):
         ledger = self.empty()
         s = saved()
         ledger["strict_test"]["closed"].append(s["strict_test"]["closed"][0])
+        ledger["latency"] = [s["latency"][0]]
         pt.restore(ledger, s)
-        self.assertEqual(len(ledger["strict_test"]["closed"]), 4)
+        self.assertEqual(len(ledger["strict_test"]["closed"]), 10)
+        self.assertEqual(len(ledger["latency"]), 247)
 
     def run_loop(self, store):
         pt._ledger = None
@@ -86,7 +91,7 @@ class RestoreTests(unittest.TestCase):
         store.load.return_value = self.empty()
         send = self.run_loop(store)
         self.assertIn("♻️ استرجعت نتائج التداول على الورق", send.call_args.args[0])
-        self.assertIn("4 صفقة للميزان الصارم", send.call_args.args[0])
+        self.assertIn("10 صفقة للميزان الصارم", send.call_args.args[0])
         restored = store.save.call_args.args[0]
         self.assertEqual(restored["restored_id"], pt.RESTORE_ID)
         store.load.return_value = restored
@@ -96,7 +101,7 @@ class RestoreTests(unittest.TestCase):
 
 class OriginalLedgerTests(unittest.TestCase):
     def test_the_original_ledger_is_not_merged_twice(self):
-        ledger = pt.new_ledger(datetime(2026, 10, 19, 14, 55, 25, tzinfo=timezone.utc))
+        ledger = pt.new_ledger(datetime(2026, 12, 1, 7, 35, 47, tzinfo=timezone.utc))
         del ledger["restored_id"]
         ledger["calibration"] = {"n": 128, "model": 7.1, "market": 6.9}
         store = mock.Mock(describe=lambda: "mock")
@@ -133,14 +138,14 @@ class MissingLedgerTests(unittest.TestCase):
                                  "sendDocument": {"message_id": 99}}.get(method))
         return store
 
-    def test_a_missing_ledger_is_replaced_by_one_that_is_not_pinned(self):
+    def test_a_missing_ledger_is_replaced_by_one_that_is_pinned(self):
         store = self.store_with_pinned({"message_id": 5, "text": "hi", "from": {"is_bot": False}})
         self.assertIsNone(store.load())
         self.assertIn("ليست ملف السجل", store.missing)
         store.save({"a": 1})
         methods = [c.args[0] for c in store._call.call_args_list]
         self.assertIn("sendDocument", methods)
-        self.assertNotIn("pinChatMessage", methods)  # the old ledger stays the newest pinned file
+        self.assertIn("pinChatMessage", methods)  # else every later restart misses it again (Dec 9)
 
     def test_the_loop_warns_instead_of_announcing_a_new_start(self):
         store = mock.Mock(describe=lambda: "mock", missing="لا توجد رسالة مثبّتة")
@@ -158,7 +163,7 @@ class MissingLedgerTests(unittest.TestCase):
         self.assertIn("⚠️ لم أجد ملف سجل التداول", send.call_args_list[0].args[0])
         self.assertEqual(len(send.call_args_list), 1)  # a new ledger is not restored into
 
-    def test_a_found_ledger_is_still_pinned_when_reposted(self):
+    def test_a_found_ledger_is_read_and_kept_pinned(self):
         doc = {"message_id": 7, "from": {"is_bot": True}, "document": {"file_name": paper_store.FILE_NAME, "file_id": "f"}}
         store = self.store_with_pinned(doc)
         with mock.patch.object(store, "_call", side_effect=lambda m, *a, **k:
@@ -166,7 +171,7 @@ class MissingLedgerTests(unittest.TestCase):
                 mock.patch("paper_store.requests.get") as get:
             get.return_value.json.return_value = {"x": 1}
             self.assertEqual(store.load(), {"x": 1})
-        self.assertTrue(store.may_pin)
+        self.assertEqual((store.message_id, store.pinned, store.missing), (7, True, None))
 
 
 if __name__ == "__main__":
