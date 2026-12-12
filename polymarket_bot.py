@@ -653,6 +653,7 @@ def alerts_status():
     import auto_stop
     import live_feed
     import odds
+    import kalshi_arb
     import trade_journal
     import trial
     import exposure
@@ -672,6 +673,7 @@ def alerts_status():
         "trial": trial.STATE,
         "journal": trade_journal.STATE,
         "odds": {**odds.STATE, "enabled": odds.enabled()},
+        "kalshi_arb": kalshi_arb.status(),
         "paper_trading": paper_trading.STATE,
         "position_size": exposure.STATE,
         "match_test": match_strategy.STATE,
@@ -726,6 +728,8 @@ def ensure_monitor():
     _monitor_started = True
     threading.Thread(target=start_monitor, daemon=True).start()
     logger.info("✅ مراقب الأسعار شغّال في الخلفية")
+    import kalshi_arb
+    kalshi_arb.start()  # Kalshi vs Polymarket price gaps: alerts only (KALSHI_ARB=0 off)
     if os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID"):
         threading.Thread(target=start_telegram_commands, daemon=True).start()
     import paper_trading
