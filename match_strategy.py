@@ -35,7 +35,9 @@ take-profit alerts (polymarket_monitor.py), which would contradict them.
 Settings:
   MATCH_TEST=0    turn the test off
   MATCH_ALERTS=0  turn the alerts on your positions off
-  MATCH_LEAGUES   Polymarket league codes (default: unl,spl,ucl,epl,lal,bun,sea)
+  MATCH_LEAGUES   league codes of the paper tests (default: unl,spl,ucl,epl,lal,bun,sea)
+  ALERT_LEAGUES   league codes of the alerts on your positions (default: all in LEAGUES;
+                  wider than the tests since 2026-12-09, when a Ligue 1 position got none)
   MATCH_STAKE     virtual dollars per match (default 10)
 """
 
@@ -67,7 +69,16 @@ LEAGUES = {  # Polymarket league code -> (series id, name)
     "lal": (10193, "الدوري الإسباني"),
     "bun": (10194, "الدوري الألماني"),
     "sea": (10203, "الدوري الإيطالي"),
+    # Alerts only (the paper tests keep TEST_LEAGUES, so their results stay comparable):
+    "fl1": (10195, "الدوري الفرنسي"),
+    "uel": (10209, "الدوري الأوروبي"),
+    "acle": (11644, "دوري أبطال آسيا للنخبة"),
+    "fif": (10238, "المباريات الدولية"),
+    "tur": (10292, "الدوري التركي"),
+    "ere": (10286, "الدوري الهولندي"),
+    "por": (10330, "الدوري البرتغالي"),
 }
+TEST_LEAGUES = ("unl", "spl", "ucl", "epl", "lal", "bun", "sea")
 ENTRY_RANGE = (0.55, 0.75)
 ENTRY_WINDOW = timedelta(minutes=15)
 STOP_DROP = 0.15
@@ -151,7 +162,7 @@ def covers(pos):
         return False
     league = str(pos.get("event") or "").split("-")[0]
     title = str(pos.get("title") or "")
-    return (league in leagues() and str(pos.get("outcome") or "").lower() == "yes"
+    return (league in alert_leagues() and str(pos.get("outcome") or "").lower() == "yes"
             and title.startswith("Will ") and " win " in title)
 
 
@@ -163,8 +174,23 @@ def stake():
 
 
 def leagues():
-    codes = [c.strip().lower() for c in (os.environ.get("MATCH_LEAGUES") or ",".join(LEAGUES)).split(",")]
+    """The paper tests' leagues."""
+    codes = [c.strip().lower() for c in (os.environ.get("MATCH_LEAGUES") or ",".join(TEST_LEAGUES)).split(",")]
     return [c for c in codes if c in LEAGUES]
+
+
+def alert_leagues():
+    """The leagues of the alerts on your own positions."""
+    codes = [c.strip().lower() for c in (os.environ.get("ALERT_LEAGUES") or ",".join(LEAGUES)).split(",")]
+    return [c for c in codes if c in LEAGUES]
+
+
+def schedule_leagues():
+    """Every league whose games are read: the tests' and, with alerts on, the alerts'."""
+    codes = list(leagues())
+    if alerts_enabled():
+        codes += [c for c in alert_leagues() if c not in codes]
+    return codes
 
 
 def _parse_time(text):
@@ -250,9 +276,9 @@ def _get(url, **params):
 
 
 def fetch_schedule(now):
-    """Games starting from 4 hours ago to 1 day ahead in the chosen leagues."""
+    """Games starting from 4 hours ago to 1 day ahead in the leagues read."""
     games = {}
-    for code in leagues():
+    for code in schedule_leagues():
         series_id = LEAGUES[code][0]
         for offset in range(0, 500, 100):
             events = _get(f"{GAMMA}/events", series_id=series_id, closed="false", limit=100, offset=offset,
@@ -332,7 +358,8 @@ def fetch(plan_, now):
         if _schedule_at is None or now - _schedule_at >= SCHEDULE_EVERY:
             _schedule, _schedule_at = fetch_schedule(now), now
         testing = enabled() or strict_strategy.enabled() or trial.enabled()
-        candidates = [g for g in _schedule.values() if testing
+        tested = set(leagues())  # the paper tests only see their own leagues
+        candidates = [g for g in _schedule.values() if testing and g["league"] in tested
                       and g["slug"] not in plan_["entered"] and g["start"] - ENTRY_WINDOW <= now < g["start"]]
         data["candidates"] = [g["slug"] for g in candidates]
         if trial.enabled() and odds.enabled():  # bookmakers' chances for the trial's edge
@@ -340,7 +367,7 @@ def fetch(plan_, now):
         if candidates and strict_strategy.enabled() and strict_strategy.signals_enabled():
             import exposure
             data["capital"] = exposure.capital()  # sizes the buy signals
-        data["started"] = [g["slug"] for g in _schedule.values() if testing
+        data["started"] = [g["slug"] for g in _schedule.values() if testing and g["league"] in tested
                            and g["slug"] not in plan_["entered"] and now - ENTRY_WINDOW <= g["start"] <= now]
         for g in candidates:
             data["games"][g["slug"]] = g
@@ -486,7 +513,7 @@ def apply(ledger, data, now, tz):
     if strict_strategy.enabled():
         strict = strict_strategy.section(ledger)
         messages += strict_strategy.apply(strict, data, now)  # buy signals
-        messages += strict_strategy.morning(strict, _schedule.values(), now, tz)
+        messages += strict_strategy.morning(strict, [g for g in _schedule.values() if g["league"] in leagues()], now, tz)
         messages += strict_strategy.digest(strict, now, tz)
     if trial.enabled():
         messages += trial.apply(ledger, data, now, tz)

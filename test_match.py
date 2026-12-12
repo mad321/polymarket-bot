@@ -307,6 +307,26 @@ class PositionAlertTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"MATCH_ALERTS": "0"}):
             self.assertFalse(ms.covers(my_pos()))
 
+    def test_alerts_cover_more_leagues_than_the_tests(self):
+        psg = my_pos(title="Will Paris Saint-Germain FC win on 2026-12-12?", event="fl1-psg-pfc-2026-12-12")
+        self.assertTrue(ms.covers(psg))  # Dec 12: a Ligue 1 position got no alert
+        self.assertNotIn("fl1", ms.leagues())
+        self.assertIn("fl1", ms.schedule_leagues())
+        with mock.patch.dict(os.environ, {"MATCH_ALERTS": "0"}):
+            self.assertNotIn("fl1", ms.schedule_leagues())
+        with mock.patch.dict(os.environ, {"ALERT_LEAGUES": "epl"}):
+            self.assertFalse(ms.covers(psg))
+
+    def test_a_game_outside_the_tests_leagues_is_never_a_test_candidate(self):
+        ms._schedule_at = KICKOFF - timedelta(minutes=5)
+        g = ms.parse_game(event(), "fl1")
+        ms._schedule = {g["slug"]: g}
+        with mock.patch("match_strategy.positions_module.load_positions", return_value=([], "wallet", None)), \
+                mock.patch.dict(os.environ, {"MATCH_TEST": "1"}), \
+                mock.patch("match_strategy.fetch_books", return_value={}):
+            data = ms.fetch({"live": {}, "settle": [], "entered": set()}, KICKOFF - timedelta(minutes=5))
+        self.assertEqual((data["candidates"], data["started"]), ([], []))
+
     def test_positions_are_read_only_while_a_game_is_under_way(self):
         with mock.patch("match_strategy.positions_module.load_positions",
                         return_value=([my_pos(), my_pos(token="other")], "wallet", None)) as load:
